@@ -237,7 +237,13 @@ namespace GrokNet
 
         private void ProcessPatternLine(string line)
         {
-            if (string.IsNullOrEmpty(line))
+            if (string.IsNullOrWhiteSpace(line))
+            {
+                return;
+            }
+
+            line = line.Trim();
+            if (line.StartsWith("#"))
             {
                 return;
             }
@@ -246,11 +252,6 @@ namespace GrokNet
             if (strArray.Length != 2)
             {
                 throw new FormatException("Pattern line was not in a correct form (two strings split by space)");
-            }
-
-            if (strArray[0].StartsWith("#"))
-            {
-                return;
             }
 
             AddPatternIfNotExists(strArray[0], strArray[1]);
