@@ -243,7 +243,11 @@ namespace GrokNet
             }
 
             line = line.Trim();
-            if (line.StartsWith("#"))
+#if NETSTANDARD2_0
+            if (line[0] == '#')
+#else
+            if (line.StartsWith('#'))
+#endif
             {
                 return;
             }
