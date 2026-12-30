@@ -16,7 +16,7 @@ namespace GrokNet
         private readonly Dictionary<string, string> _typeMaps;
         private PcreRegex _compiledRegex;
         private IReadOnlyList<string> _patternGroupNames;
-        private const PcreOptions _defaultRegexOptions = PcreOptions.Compiled | PcreOptions.ExplicitCapture;
+        private const PcreOptions _defaultRegexOptions = PcreOptions.Compiled | PcreOptions.ExplicitCapture | PcreOptions.DupNames;
         private readonly PcreOptions _regexOptions;
 
         private static readonly PcreRegex _grokRegex = new PcreRegex("%{(\\w+):(\\w+)(?::\\w+)?}", PcreOptions.Compiled);
@@ -117,16 +117,33 @@ namespace GrokNet
                 {
                     if (groupName != "0")
                     {
-                        string groupValue = match.Groups[groupName].Value;
-
-                        grokItems.Add(_typeMaps.TryGetValue(groupName, out string mappedType)
-                            ? new GrokItem(groupName, MapType(mappedType, groupValue))
-                            : new GrokItem(groupName, groupValue));
+                        IEnumerable<PcreGroup> duplicateGroups = match.GetDuplicateNamedGroups(groupName);
+                        if (duplicateGroups.Any())
+                        {
+                            foreach (PcreGroup duplicateGroup in duplicateGroups)
+                            {
+                                if (duplicateGroup.Success)
+                                {
+                                    grokItems.Add(CreateGrokItem(groupName, duplicateGroup.Value));
+                                }
+                            }
+                        }
+                        else if (match.Groups[groupName].Success)
+                        {
+                            grokItems.Add(CreateGrokItem(groupName, match.Groups[groupName].Value));
+                        }
                     }
                 }
             }
 
             return new GrokResult(grokItems);
+        }
+
+        private GrokItem CreateGrokItem(string groupName, string groupValue)
+        {
+            return _typeMaps.TryGetValue(groupName, out string mappedType)
+                ? new GrokItem(groupName, MapType(mappedType, groupValue))
+                : new GrokItem(groupName, groupValue);
         }
 
         private void AddPatternIfNotExists(string key, string value)
@@ -168,7 +185,18 @@ namespace GrokNet
             IEnumerable<PcreMatch> matches = _grokRegexWithType.Matches(string.IsNullOrEmpty(pattern) ? _grokPattern : pattern);
             foreach (PcreMatch match in matches)
             {
-                _typeMaps.Add(match.Groups[2].Value, match.Groups[3].Value);
+                string key = match.Groups[2].Value;
+                string value = match.Groups[3].Value;
+
+                if (_typeMaps.TryGetValue(key, out string existingType)
+                    && !string.Equals(existingType, value, StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new ArgumentException(
+                        $"Conflicting types for Grok field '{key}': '{existingType}' and '{value}'.",
+                        nameof(pattern));
+                }
+
+                _typeMaps[key] = value;
             }
         }
 
