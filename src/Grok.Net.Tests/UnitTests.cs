@@ -260,6 +260,54 @@ namespace GrokNetTests
             Assert.IsType<double>(grokResult[2].Value); // Float converts to double actually
         }
 
+        [Fact]
+        public void Parse_Duplicate_Typed_Field_Names()
+        {
+            var sut = new Grok("%{INT:a:int} %{INT:a:int}");
+
+            GrokResult grokResult = sut.Parse("28 42");
+
+            Assert.Equal(2, grokResult.Count);
+            Assert.All(grokResult, item => Assert.Equal("a", item.Key));
+            Assert.Equal(28, grokResult[0].Value);
+            Assert.Equal(42, grokResult[1].Value);
+        }
+
+        [Fact]
+        public void Parse_Duplicate_Untyped_Field_Names()
+        {
+            var sut = new Grok("%{INT:a} %{INT:a}");
+
+            GrokResult grokResult = sut.Parse("28 42");
+
+            Assert.Equal(2, grokResult.Count);
+            Assert.All(grokResult, item => Assert.Equal("a", item.Key));
+            Assert.Equal("28", grokResult[0].Value);
+            Assert.Equal("42", grokResult[1].Value);
+        }
+
+        [Fact]
+        public void Parse_Duplicate_Field_Names_From_Composite_Pattern()
+        {
+            var sut = new Grok("%{SYSLOGBASE} %{SYSLOGBASE}");
+
+            GrokResult grokResult = sut.Parse(
+                "Oct 11 22:14:15 mymachine su: 'su root' failed for lonvick on /dev/pts/8 "
+                + "Oct 11 22:14:16 mymachine su: 'su root' failed for lonvick on /dev/pts/8");
+
+            Assert.Equal(2, grokResult.Count(item => item.Key == "timestamp"));
+            Assert.Equal(2, grokResult.Count(item => item.Key == "logsource"));
+            Assert.Contains(grokResult, item => item.Key == "timestamp" && item.Value.ToString().Contains("Oct 11"));
+        }
+
+        [Fact]
+        public void Parse_Duplicate_Field_Name_With_Conflicting_Types_Throws()
+        {
+            var sut = new Grok("%{INT:a:int} %{INT:a:float}");
+
+            Assert.Throws<ArgumentException>(() => sut.Parse("28 42"));
+        }
+
         [Theory]
         [InlineData("en-US")]
         [InlineData("da-DK")]
