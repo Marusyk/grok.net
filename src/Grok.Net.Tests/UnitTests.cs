@@ -130,6 +130,47 @@ namespace GrokNetTests
         }
 
         [Theory]
+        [InlineData("IP", "client.ip", "192.168.1.1")]
+        [InlineData("IP", "[client][ip]", "192.168.1.1")]
+        [InlineData("WORD", "@tag", "worker")]
+        [InlineData("WORD", "service-name", "api")]
+        public void Parse_Field_Names_With_Logstash_Syntax(string patternName, string fieldName, string value)
+        {
+            var sut = new Grok($"%{{{patternName}:{fieldName}}}");
+            GrokResult grokResult = sut.Parse(value);
+
+            Assert.Single(grokResult);
+            Assert.Equal(fieldName, grokResult[0].Key);
+            Assert.Equal(value, grokResult[0].Value);
+        }
+
+        [Fact]
+        public void Parse_Typed_Field_Name_With_Brackets()
+        {
+            var sut = new Grok("%{INT:[client][port]:int}");
+
+            GrokResult grokResult = sut.Parse("8080");
+
+            Assert.Single(grokResult);
+            Assert.Equal("[client][port]", grokResult[0].Key);
+            Assert.Equal(8080, grokResult[0].Value);
+        }
+
+        [Fact]
+        public void Parse_Unexpanded_Token_Throws()
+        {
+            var customPatterns = new Dictionary<string, string>
+            {
+                { "WRAPPER", "%{MISSING}" }
+            };
+            var sut = new Grok("%{WRAPPER:message}", customPatterns);
+
+            FormatException exception = Assert.Throws<FormatException>(() => sut.Parse("test"));
+
+            Assert.Contains("Unexpanded Grok pattern token '%{MISSING}'", exception.Message);
+        }
+
+        [Theory]
         [InlineData("2001:0db8:85a3:0000:0000:8a2e:0370:7334")]
         [InlineData("2001:db8:85a3:0:0:8a2e:370:7334")]
         [InlineData("2001:db8:85a3::8a2e:370:7334")]
